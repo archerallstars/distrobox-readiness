@@ -29,6 +29,7 @@ Code search for `flock` / a start lock in `89luca89/distrobox` is empty.
 
 | Item | State | Relation |
 |---|---|---|
+| [#2271](https://github.com/89luca89/distrobox/issues/2271) concurrent enter while initializing | Open (2026-12-02) | This write-up filed as a Distrobox bug. Skip-if-running TOCTOU, fifo race, proposed flock + ready marker. |
 | [#1756](https://github.com/89luca89/distrobox/issues/1756) single container + autostart | Closed (question) | Same race. 2026-07-02 comment: autostart apps race the entrypoint; workaround is sequential `distrobox-enter --detach`. No lock added. |
 | [#1824](https://github.com/89luca89/distrobox/issues/1824) wait for init system | Closed | Autostart before *systemd inside* an `--init` box. Adjacent, not this bug. |
 | [#1382](https://github.com/89luca89/distrobox/issues/1382), [#1530](https://github.com/89luca89/distrobox/issues/1530), [#1303](https://github.com/89luca89/distrobox/issues/1303) | Closed | Fifo wait hangs / missing fifo. The wait path is fragile even for one caller. |
@@ -45,8 +46,10 @@ Code search for `flock` / a start lock in `89luca89/distrobox` is empty.
 
 This repository: one `Type=oneshot` `RemainAfterExit=yes` user unit whose `ExecStart` is the first `distrobox-enter -- /bin/true`. Other units `After=` it. Desktop files go through a wrapper that `is-active --wait`s.
 
-## Issue draft
+## Upstream issue
 
-Posted to `89luca89/distrobox` after this repo is public. Title:
+Opened after this repo went public:
 
-`Concurrent distrobox enter races while the container is still initializing`
+https://github.com/89luca89/distrobox/issues/2271
+
+Title: `Concurrent distrobox enter races while the container is still initializing`. No PR unless maintainers ask.
