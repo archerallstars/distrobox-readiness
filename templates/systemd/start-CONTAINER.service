@@ -1,0 +1,33 @@
+[Unit]
+Description=Ensure CONTAINER distrobox is fully initialized
+# Replace every CONTAINER with the Distrobox name (example: email-dbx).
+# Install as ~/.config/systemd/user/start-CONTAINER.service
+Requires=podman.socket
+After=podman.socket
+RequiresMountsFor=/run/user/%U/containers %h/.local/share/containers
+# List autostart services that enter this box so they cannot race first-enter.
+Before=example-app.service
+StartLimitBurst=5
+StartLimitIntervalSec=300
+
+[Install]
+WantedBy=graphical-session.target
+
+[Service]
+Type=oneshot
+# Once ExecStart succeeds, the unit stays active for the rest of the session.
+# That is the gate: dependents and the wrapper wait until this is active.
+RemainAfterExit=yes
+
+# One distrobox-enter. Distrobox starts the container and waits on its fifo
+# until distrobox-init prints container_setup_done.
+ExecStart=/usr/bin/distrobox-enter -n CONTAINER -- /bin/true
+
+# Side marker after success. The mutex is this unit, not the file.
+ExecStartPost=/bin/sh -c 'mkdir -p %h/.cache/distrobox && touch %h/.cache/distrobox/.CONTAINER.ready'
+
+# Headroom. Observed first-enter on an i5-8250U is under 5 seconds after login.
+TimeoutStartSec=60
+
+Restart=on-failure
+RestartSec=30

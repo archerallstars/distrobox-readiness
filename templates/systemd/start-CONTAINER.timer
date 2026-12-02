@@ -1,0 +1,12 @@
+[Unit]
+Description=Backup kick for start-CONTAINER.service after login
+
+[Timer]
+# graphical-session.target already starts the service. This timer starts it
+# again a few seconds later if the session target race-lost the first job.
+OnStartupSec=25
+RandomizedDelaySec=5
+Persistent=true
+
+[Install]
+WantedBy=timers.target

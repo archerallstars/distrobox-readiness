@@ -1,0 +1,105 @@
+#!/bin/bash
+# distrobox-start — drop-in for "distrobox enter CONTAINER" that waits on the
+# systemd user oneshot gate before entering.
+#
+# Copy this file to ~/.local/bin/<container>-start, set CONTAINER below, and
+# point .desktop Exec= lines at the copy. Do not call distrobox-enter directly
+# from autostart, desktop files, or scripts for this box.
+#
+# Usage:
+#   distrobox-start
+#   distrobox-start command [args...]
+#   distrobox-start -- command [args...]
+
+set -euo pipefail
+
+# =============================================================================
+# CONFIGURATION
+# =============================================================================
+
+# Distrobox container this wrapper enters. Change this when you copy the file.
+CONTAINER="${DISTROBOX_START_CONTAINER:-email-dbx}"
+
+# Systemd user unit that performs the first distrobox-enter and stays active.
+UNIT="${DISTROBOX_START_UNIT:-start-${CONTAINER}.service}"
+
+# Host home as seen on the host. Custom --home boxes must not use $HOME here,
+# because $HOME inside another box is that box's home, not the host's.
+host_username="$(id -un)"
+if [ -d "/var/home/${host_username}" ]; then
+	HOST_HOME="${DISTROBOX_START_HOST_HOME:-/var/home/${host_username}}"
+else
+	HOST_HOME="${DISTROBOX_START_HOST_HOME:-${HOME}}"
+fi
+
+# Path of this script on the host, used when re-executing via distrobox-host-exec.
+THIS_SCRIPT="${DISTROBOX_START_SCRIPT:-${HOST_HOME}/.local/bin/${0##*/}}"
+
+# Side marker created after the unit succeeds. The mutex is the unit, not this file.
+SENTINEL="${HOST_HOME}/.cache/distrobox/.${CONTAINER}.ready"
+
+# Fallback poll if `systemctl is-active --wait` fails. The oneshot itself uses
+# TimeoutStartSec=60; this loop matches that window.
+WAIT_SECONDS="${DISTROBOX_START_WAIT_SECONDS:-60}"
+
+# =============================================================================
+# RE-EXEC ON THE HOST WHEN CALLED FROM ANOTHER BOX
+# =============================================================================
+
+# systemctl --user and distrobox-enter must talk to the host session.
+if [ -n "${CONTAINER_ID:-}" ] && [ "${CONTAINER_ID}" != "${CONTAINER}" ]; then
+	exec /usr/bin/distrobox-host-exec "${THIS_SCRIPT}" "$@"
+else
+	:
+fi
+
+# Already inside the target box: run the command, or a login shell.
+if [ -n "${CONTAINER_ID:-}" ] && [ "${CONTAINER_ID}" = "${CONTAINER}" ]; then
+	if [ $# -eq 0 ]; then
+		exec /bin/bash -l
+	else
+		exec "$@"
+	fi
+else
+	:
+fi
+
+# =============================================================================
+# HOST PATH: WAIT ON THE UNIT, THEN ENTER
+# =============================================================================
+
+# A lone "--" means interactive entry, matching `distrobox enter NAME --`.
+if [ $# -eq 1 ] && [ "$1" = "--" ]; then
+	set --
+else
+	:
+fi
+
+# Idempotent: if the unit is already active, this is a no-op.
+systemctl --user start --no-block "${UNIT}" 2>/dev/null || true
+
+# RemainAfterExit=yes: is-active becomes true only after ExecStart finished,
+# which is the distrobox-enter that waited for container_setup_done.
+if ! systemctl --user is-active --wait "${UNIT}" >/dev/null 2>&1; then
+	echo "distrobox-start: waiting for ${UNIT} (up to ${WAIT_SECONDS}s)..." >&2
+	waited_seconds=0
+	while [ "${waited_seconds}" -lt "${WAIT_SECONDS}" ]; do
+		if systemctl --user is-active --quiet "${UNIT}" 2>/dev/null; then
+			break
+		else
+			sleep 1
+			waited_seconds=$((waited_seconds + 1))
+		fi
+	done
+else
+	:
+fi
+
+mkdir -p "$(dirname "${SENTINEL}")"
+touch "${SENTINEL}"
+
+if [ $# -eq 0 ]; then
+	exec /usr/bin/distrobox-enter -n "${CONTAINER}"
+else
+	exec /usr/bin/distrobox-enter -n "${CONTAINER}" -- "$@"
+fi

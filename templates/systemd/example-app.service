@@ -1,0 +1,15 @@
+[Unit]
+Description=Example app inside CONTAINER
+# Replace CONTAINER and the ExecStart command. This unit must not start until
+# the readiness oneshot has finished the first distrobox-enter.
+Requires=start-CONTAINER.service
+After=start-CONTAINER.service
+StartLimitBurst=3
+StartLimitIntervalSec=60
+
+[Service]
+# Safe: the gate already waited for container_setup_done, so Distrobox's
+# skip-if-running path is the correct fast path.
+ExecStart=/usr/bin/distrobox-enter -n CONTAINER -- example-app --background
+Restart=on-failure
+RestartSec=15
